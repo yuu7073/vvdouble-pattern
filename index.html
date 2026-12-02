@@ -115,6 +115,7 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
         <div class="row"><button class="btn wide" id="btnBgImg" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"/></svg>選擇底圖</button></div>
         <div class="row"><button class="btn wide" id="btnBgFit" type="button">尺寸配合底圖</button></div>
       </div>
+      <div class="row"><label for="lOp" style="width:auto">上層透明度</label><input type="range" id="lOpR" min="5" max="100" step="1"><input type="number" class="num" id="lOp" min="5" max="100" step="1"></div>
     </section>
 
     <section class="card">
@@ -194,6 +195,7 @@ var MAX_SIDE = 2400;
 var state = {
   tile:{w:1000,h:1000},
   bg:{type:'solid',color:'#E9E1D6',color2:'#B5544B',cells:4,line:true,lineColor:'#F3E2A9',img:null},
+  layer:{opacity:1},
   items:[]
 };
 var assets = {};
@@ -369,9 +371,22 @@ function drawBg(ctx, W, H){
     ctx.drawImage(assets[b.img].src, 0, 0, W, H);
   }
 }
+var layerCv = document.createElement('canvas'), layerCtx = layerCv.getContext('2d');
 function renderTile(ctx, W, H){
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   drawBg(ctx, W, H);
+  var op = state.layer.opacity;
+  if(op >= 1){ drawItems(ctx, W, H); return; }
+  var cw = ctx.canvas.width, ch = ctx.canvas.height;
+  if(layerCv.width !== cw) layerCv.width = cw;
+  if(layerCv.height !== ch) layerCv.height = ch;
+  layerCtx.setTransform(1,0,0,1,0,0); layerCtx.clearRect(0,0,cw,ch);
+  layerCtx.setTransform(ctx.getTransform());
+  layerCtx.imageSmoothingEnabled = true; layerCtx.imageSmoothingQuality = 'high';
+  drawItems(layerCtx, W, H);
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = op; ctx.drawImage(layerCv,0,0); ctx.restore();
+}
+function drawItems(ctx, W, H){
   for(var i=0;i<state.items.length;i++){
     var it = state.items[i], sz = itemSize(it), r = Math.hypot(sz.w, sz.h)/2 + 2;
     var cx = mod(it.x, W), cy = mod(it.y, H);
@@ -544,7 +559,7 @@ var hist = [], hi = -1;
 function snapshot(){
   var am = {};
   for(var k in assets) am[k] = {r:assets[k].removeBg, t:assets[k].tol, d:assets[k].deleted};
-  return JSON.stringify({tile:state.tile, bg:state.bg, items:state.items, am:am});
+  return JSON.stringify({tile:state.tile, bg:state.bg, layer:state.layer, items:state.items, am:am});
 }
 function commit(){
   var s = snapshot();
@@ -556,7 +571,7 @@ function commit(){
 }
 function restore(s){
   var o = JSON.parse(s);
-  state.tile = o.tile; state.bg = o.bg; state.items = o.items;
+  state.tile = o.tile; state.bg = o.bg; state.items = o.items; state.layer = o.layer || {opacity:1};
   for(var k in o.am) if(assets[k]){
     var a = assets[k], m = o.am[k];
     a.deleted = m.d;
@@ -602,6 +617,7 @@ function syncCanvasPanel(){
   setVal($('bg2Col'), b.color2); setVal($('bg2Hex'), b.color2.toUpperCase());
   setVal($('bgLCol'), b.lineColor); setVal($('bgLHex'), b.lineColor.toUpperCase());
   setVal($('bgCells'), b.cells); setTg($('bgLine'), b.line);
+  var lo = Math.round(state.layer.opacity*100); setVal($('lOp'), lo); setVal($('lOpR'), lo);
 }
 function renderLib(){
   var lib = $('lib'), has = false;
@@ -766,6 +782,10 @@ bindColor($('bgLCol'), $('bgLHex'), function(v){ state.bg.lineColor = v; });
 $('bgCells').addEventListener('input', function(){ var v = Math.round(num($('bgCells').value, 0, 0, 60)); if(v >= 1){ state.bg.cells = v; redraw(); } });
 $('bgCells').addEventListener('change', function(){ commit(); syncCanvasPanel(); });
 $('bgLine').addEventListener('click', function(){ state.bg.line = !state.bg.line; commit(); syncCanvasPanel(); redraw(); });
+$('lOpR').addEventListener('input', function(){ state.layer.opacity = num($('lOpR').value,100,5,100)/100; setVal($('lOp'), $('lOpR').value); redraw(); });
+$('lOp').addEventListener('input', function(){ var v = num($('lOp').value,0,0,100); if(v >= 5){ state.layer.opacity = v/100; setVal($('lOpR'), Math.round(v)); redraw(); } });
+$('lOpR').addEventListener('change', commit);
+$('lOp').addEventListener('change', function(){ commit(); syncCanvasPanel(); });
 $('btnBgImg').addEventListener('click', function(){ $('fileBg').click(); });
 $('fileBg').addEventListener('change', function(){
   var f = $('fileBg').files[0]; $('fileBg').value = '';
@@ -911,7 +931,7 @@ function saveProject(){
     if(a.hidden && !used[k]) return;
     list.push({id:a.id, name:a.name, data:a.data, removeBg:a.removeBg, tol:a.tol, hidden:a.hidden});
   });
-  var out = {app:'vvdouble-pattern', v:1, tile:state.tile, bg:state.bg, items:state.items, assets:list};
+  var out = {app:'vvdouble-pattern', v:1, tile:state.tile, bg:state.bg, layer:state.layer, items:state.items, assets:list};
   download(new Blob([JSON.stringify(out)], {type:'application/json'}), 'pattern_' + state.tile.w + 'x' + state.tile.h + '.json');
   unsaved = false;
 }
@@ -953,6 +973,7 @@ function loadProject(text){
       items.push(base);
     });
     state.tile = {w:W,h:H}; state.bg = nb; state.items = items; sel = null;
+    state.layer = {opacity: num(o.layer && o.layer.opacity, 1, 0.05, 1)};
     hist = []; hi = -1; commit(); unsaved = false;
     syncAll();
     items.forEach(function(it){ if(it.kind === 'text') loadFont(it); });
