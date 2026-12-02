@@ -75,7 +75,12 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
 .pv{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 14px 5px 5px;box-shadow:0 4px 14px rgba(31,36,48,.14)}
 .pv .seg{border-radius:999px}
 .pv .seg button{border-radius:999px}
-.pvl{color:var(--sub);margin-left:4px}
+.pvl{color:var(--sub);margin-left:4px;white-space:nowrap}
+.pvg{display:flex;align-items:center;gap:10px}
+#pvShirt{padding-left:8px}
+.pv input[type=range]{width:130px;flex:none}
+.pvn{width:40px;color:var(--ink);font-variant-numeric:tabular-nums}
+.pv .btn.sq{border-radius:999px;height:26px;width:26px}
 
 .row.w4>label{width:54px}
 .pl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
@@ -102,7 +107,7 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
   <button class="btn sq" id="btnUndo" type="button" title="復原 Ctrl+Z"><svg class="ic" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12"/></svg></button>
   <button class="btn sq" id="btnRedo" type="button" title="重做 Ctrl+Y"><svg class="ic" viewBox="0 0 24 24"><path d="m15 7 5 5-5 5"/><path d="M20 12H10a6 6 0 0 0 0 12"/></svg></button>
   <span class="sp"></span>
-  <div class="seg" id="segView"><button type="button" data-v="edit" class="on">編輯</button><button type="button" data-v="fabric">布料預覽</button></div>
+  <div class="seg" id="segView"><button type="button" data-v="edit" class="on">編輯</button><button type="button" data-v="fabric">布料預覽</button><button type="button" data-v="shirt">襯衫預覽</button></div>
   <span class="sp"></span>
   <div class="seg" id="segFmt"><button type="button" data-v="png" class="on">PNG</button><button type="button" data-v="jpg">JPG</button></div>
   <button class="btn" id="btnGrid" type="button">下載 3×3</button>
@@ -154,8 +159,13 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
   <section class="card stage" id="stageWrap">
     <canvas id="stage"></canvas>
     <div class="pv" id="pvBar" hidden>
-      <div class="seg" id="segRep"><button type="button" data-v="3">近</button><button type="button" data-v="5" class="on">中</button><button type="button" data-v="9">遠</button></div>
-      <span class="pvl">皺褶</span><button class="tg on" id="pvFold" type="button" aria-label="皺褶" aria-pressed="true"></button>
+      <span class="pvg" id="pvFabric"><span class="seg" id="segRep"><button type="button" data-v="3">近</button><button type="button" data-v="5" class="on">中</button><button type="button" data-v="9">遠</button></span>
+      <span class="pvl">皺褶</span><button class="tg on" id="pvFold" type="button" aria-label="皺褶" aria-pressed="true"></button></span>
+      <span class="pvg" id="pvShirt" hidden>
+        <span class="pvl">圖案大小</span><input type="range" id="shSize" min="20" max="400" step="1" value="100" aria-label="圖案大小"><span class="pvn" id="shSizeN">100%</span>
+        <span class="pvl">縮放</span><input type="range" id="shZoom" min="100" max="600" step="1" value="100" aria-label="縮放"><span class="pvn" id="shZoomN">100%</span>
+        <button class="btn sq" id="shReset" type="button" title="回到預設"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg></button>
+      </span>
     </div>
   </section>
 
@@ -227,7 +237,7 @@ var state = {
 };
 var assets = {};
 var sel = null, view = 'edit', fmt = 'png', seq = 1, unsaved = false;
-var pv = {rep:5, fold:true};
+var pv = {rep:5, fold:true, size:1, zoom:1, px:0, py:0};
 
 function uid(p){ return p + (seq++) + '_' + Math.random().toString(36).slice(2,6); }
 function mod(a,n){ return ((a % n) + n) % n; }
@@ -557,6 +567,11 @@ function layout(){
   if(stage.height !== sh) stage.height = sh;
   var W = state.tile.w, H = state.tile.h;
   var k = view === 'edit' ? Math.min(sw*0.56/W, sh*0.6/H) : sw/(pv.rep*W);
+  if(view === 'shirt'){
+    V.K0 = Math.min(sw/1000, sh/1130)*0.95; V.K = V.K0*pv.zoom;
+    V.unit = 490/3*pv.size;                      // 一個單位圖在襯衫上的寬度（衣身寬 490）
+    k = Math.min(V.unit*V.K, 3000)/W;
+  }
   V.tw = Math.max(8, Math.floor(W*k)); V.th = Math.max(8, Math.round(H*V.tw/W));
   V.ox = Math.round((sw-V.tw)/2); V.oy = Math.round((sh-V.th)/2); V.dpr = dpr;
 }
@@ -575,6 +590,7 @@ function draw(){
   renderTile(tctx, W, H);
   sctx.setTransform(1,0,0,1,0,0);
   sctx.clearRect(0,0,stage.width,stage.height);
+  if(view === 'shirt'){ drawShirt(); return; }
   if(view !== 'edit'){ drawFabric(); return; }
   var x0 = V.ox - Math.ceil(V.ox/tw)*tw, y0 = V.oy - Math.ceil(V.oy/th)*th;
   for(var x=x0;x<stage.width;x+=tw) for(var y=y0;y<stage.height;y+=th) sctx.drawImage(tileCv, x, y);
@@ -633,6 +649,9 @@ function drawFabric(){
     sctx.fillStyle = g; sctx.fillRect(0,0,span+2,sh);
     sctx.setTransform(1,0,0,1,0,0);
   }
+  sctx.fillStyle = getWeave(d); sctx.fillRect(0,0,sw,sh);
+}
+function getWeave(d){
   if(!weave || weaveD !== d){
     var c = Math.max(1, Math.round(d)), wc = document.createElement('canvas'); wc.width = wc.height = c*2;
     var wx = wc.getContext('2d');
@@ -640,7 +659,93 @@ function drawFabric(){
     wx.fillStyle = 'rgba(0,0,0,.06)'; wx.fillRect(c,0,c,c); wx.fillRect(0,c,c,c);
     weave = sctx.createPattern(wc, 'repeat'); weaveD = d;
   }
-  sctx.fillStyle = weave; sctx.fillRect(0,0,sw,sh);
+  return weave;
+}
+
+/* 襯衫預覽：平放的長袖襯衫，各裁片分別鋪上圖案 */
+var SH = {
+  body:[['M',404,118],['L',232,186],['Q',262,290,268,402],['L',258,965],['C',320,1040,430,1052,500,1052],['C',570,1052,680,1040,742,965],['L',732,402],['Q',738,290,768,186],['L',596,118],['Q',500,160,404,118],['Z']],
+  sleeve:[['M',300,182],['L',236,184],['C',190,210,150,300,128,420],['L',56,796],['L',150,830],['L',240,560],['Q',262,480,300,400],['Z']],
+  cuff:[['M',53,792],['L',153,828],['L',139,880],['L',39,844],['Z']],
+  neck:[['M',404,118],['Q',500,74,596,118],['L',500,182],['Z']],
+  leaf:[['M',402,114],['L',500,178],['L',446,264],['Q',386,200,402,114],['Z']],
+  pocket:[['M',592,430],['L',692,430],['L',692,530],['L',642,556],['L',592,530],['Z']],
+  arm:[['M',232,186],['Q',262,290,268,402]]
+};
+function shPath(ops, mir){
+  var p = new Path2D(), f = function(v){ return mir ? 1000 - v : v; };
+  ops.forEach(function(o){
+    if(o[0] === 'M') p.moveTo(f(o[1]), o[2]);
+    else if(o[0] === 'L') p.lineTo(f(o[1]), o[2]);
+    else if(o[0] === 'Q') p.quadraticCurveTo(f(o[1]), o[2], f(o[3]), o[4]);
+    else if(o[0] === 'C') p.bezierCurveTo(f(o[1]), o[2], f(o[3]), o[4], f(o[5]), o[6]);
+    else p.closePath();
+  });
+  return p;
+}
+function drawShirt(){
+  var sw = stage.width, sh = stage.height, K = V.K, c = sctx;
+  var lim = 600*K;
+  pv.px = clamp(pv.px, -lim, lim); pv.py = clamp(pv.py, -lim, lim);
+  var x0 = (sw - 1000*K)/2 + pv.px, y0 = (sh - 1130*K)/2 - 20*K + pv.py, upp = V.unit/V.tw;
+  c.setTransform(K,0,0,K,x0,y0);
+  function part(path, rot, ox, oy, sd){
+    var pat = c.createPattern(tileCv, 'repeat');
+    pat.setTransform(new DOMMatrix().translate(ox,oy).rotate(rot).scale(upp));
+    c.save();
+    if(sd){ c.shadowColor = 'rgba(20,24,32,' + sd[0] + ')'; c.shadowBlur = sd[1]*K; c.shadowOffsetY = sd[2]*K; }
+    c.fillStyle = pat; c.fill(path); c.restore();
+  }
+  function shade(path, g){ c.save(); c.clip(path); c.fillStyle = g; c.fillRect(0,0,1000,1130); c.restore(); }
+  function grad(x1,y1,x2,y2,stops){ var g = c.createLinearGradient(x1,y1,x2,y2); stops.forEach(function(t){ g.addColorStop(t[0], t[1]); }); return g; }
+  function seam(path, w){ c.save(); c.strokeStyle = 'rgba(20,24,32,.42)'; c.lineWidth = w || 1.5; c.lineJoin = 'round'; c.stroke(path); c.restore(); }
+  function stitch(x1,y1,x2,y2){ c.save(); c.strokeStyle = 'rgba(20,24,32,.3)'; c.lineWidth = 1; c.setLineDash([5,4]); c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.stroke(); c.restore(); }
+  var all = new Path2D(), body = shPath(SH.body), neck = shPath(SH.neck), pocket = shPath(SH.pocket);
+  [false,true].forEach(function(m){
+    var sl = shPath(SH.sleeve, m), cf = shPath(SH.cuff, m), rot = m ? -15.6 : 15.6, mx = function(v){ return m ? 1000 - v : v; };
+    part(sl, rot, mx(150), 300, [0.28, 22, 10]);
+    shade(sl, grad(mx(88),610,mx(206),652,[[0,'rgba(0,0,0,.2)'],[0.3,'rgba(0,0,0,0)'],[0.6,'rgba(255,255,255,.06)'],[1,'rgba(0,0,0,.24)']]));
+    part(cf, rot, mx(96), 820, [0.25, 6, 2]);
+    shade(cf, grad(mx(46),818,mx(146),854,[[0,'rgba(0,0,0,.16)'],[0.4,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.18)']]));
+    seam(sl); seam(cf);
+    all.addPath(sl); all.addPath(cf);
+  });
+  part(body, 0, 500, 118, [0.32, 24, 10]);
+  shade(body, grad(258,0,742,0,[[0,'rgba(0,0,0,.2)'],[0.16,'rgba(0,0,0,0)'],[0.5,'rgba(255,255,255,.07)'],[0.84,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.2)']]));
+  shade(body, grad(0,880,0,1052,[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.12)']]));
+  seam(body); all.addPath(body);
+  seam(shPath(SH.arm)); seam(shPath(SH.arm, true));
+  // 門襟
+  c.save(); c.clip(body);
+  var pl = new Path2D(); pl.rect(481,170,38,900);
+  part(pl, 0, 507, 131, [0.22, 5, 0]);
+  seam(pl, 1.2); stitch(486,180,486,1052); stitch(514,180,514,1052);
+  c.restore();
+  // 口袋
+  part(pocket, 0, 613, 447, [0.28, 6, 2]); seam(pocket, 1.3); stitch(592,444,692,444);
+  // 領子
+  part(neck, 0, 520, 90); shade(neck, 'rgba(10,14,22,.34)'); seam(neck, 1.2); all.addPath(neck);
+  [false,true].forEach(function(m){
+    var lf = shPath(SH.leaf, m);
+    part(lf, m ? -38 : 38, m ? 560 : 440, 180, [0.4, 12, 5]);
+    shade(lf, grad(m ? 610 : 390, 120, m ? 520 : 480, 230, [[0,'rgba(0,0,0,.14)'],[0.6,'rgba(255,255,255,.05)'],[1,'rgba(0,0,0,0)']]));
+    seam(lf); all.addPath(lf);
+  });
+  // 鈕扣
+  function button(bx, by, r){
+    c.save(); c.shadowColor = 'rgba(20,24,32,.4)'; c.shadowBlur = 3*K; c.shadowOffsetY = 1.2*K;
+    c.fillStyle = '#F5F2EC'; c.beginPath(); c.arc(bx,by,r,0,Math.PI*2); c.fill(); c.restore();
+    c.save(); c.strokeStyle = 'rgba(20,24,32,.3)'; c.lineWidth = 1; c.beginPath(); c.arc(bx,by,r,0,Math.PI*2); c.stroke();
+    c.beginPath(); c.arc(bx,by,r*0.62,0,Math.PI*2); c.stroke();
+    c.fillStyle = 'rgba(20,24,32,.55)';
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(o){ c.beginPath(); c.arc(bx+o[0]*r*0.24, by+o[1]*r*0.24, r*0.11, 0, Math.PI*2); c.fill(); });
+    c.restore();
+  }
+  for(var by=204; by<1000; by+=118) button(500, by, 8.5);
+  button(92, 838, 6.5); button(908, 838, 6.5);
+  // 織紋
+  c.save(); c.clip(all); c.setTransform(1,0,0,1,0,0); c.fillStyle = getWeave(V.dpr); c.fillRect(0,0,sw,sh); c.restore();
+  c.setTransform(1,0,0,1,0,0);
 }
 var pending = false;
 function redraw(){ if(pending) return; pending = true; requestAnimationFrame(function(){ pending = false; draw(); }); }
@@ -968,7 +1073,53 @@ function onItem(el, ev, fn){
   if(ev === 'input') el.addEventListener('change', commit);
 }
 
-onSeg($('segView'), function(v){ view = v; $('pvBar').hidden = v === 'edit'; if(v !== 'edit') stage.style.cursor = 'default'; relayout(); });
+onSeg($('segView'), function(v){
+  view = v; $('pvBar').hidden = v === 'edit'; $('pvFabric').hidden = v !== 'fabric'; $('pvShirt').hidden = v !== 'shirt';
+  stage.style.cursor = v === 'shirt' ? 'grab' : 'default';
+  relayout();
+});
+function syncShirtBar(){
+  var z = Math.round(pv.zoom*100), sz = Math.round(pv.size*100);
+  $('shZoom').value = z; $('shZoomN').textContent = z + '%';
+  $('shSize').value = sz; $('shSizeN').textContent = sz + '%';
+}
+function shirtZoom(nz, cx, cy){
+  nz = clamp(nz, 1, 6);
+  var sw = stage.width, sh = stage.height, K = V.K0*pv.zoom, K2 = V.K0*nz;
+  if(cx == null){ cx = sw/2; cy = sh/2; }
+  var x0 = (sw - 1000*K)/2 + pv.px, y0 = (sh - 1130*K)/2 - 20*K + pv.py;
+  var ux = (cx - x0)/K, uy = (cy - y0)/K;
+  pv.px = cx - ux*K2 - (sw - 1000*K2)/2; pv.py = cy - uy*K2 - ((sh - 1130*K2)/2 - 20*K2);
+  pv.zoom = nz;
+  if(nz === 1){ pv.px = 0; pv.py = 0; }
+  syncShirtBar(); relayout();
+}
+$('shSize').addEventListener('input', function(){ pv.size = num($('shSize').value,100,20,400)/100; syncShirtBar(); relayout(); });
+$('shZoom').addEventListener('input', function(){ shirtZoom(num($('shZoom').value,100,100,600)/100); });
+$('shReset').addEventListener('click', function(){ pv.size = 1; pv.zoom = 1; pv.px = 0; pv.py = 0; syncShirtBar(); relayout(); });
+stage.addEventListener('wheel', function(e){
+  if(view !== 'shirt') return;
+  e.preventDefault();
+  var r = stage.getBoundingClientRect(), q = stage.width/r.width;
+  shirtZoom(pv.zoom*Math.exp(-e.deltaY*0.0016), (e.clientX - r.left)*q, (e.clientY - r.top)*q);
+}, {passive:false});
+var pan = null;
+stage.addEventListener('pointerdown', function(e){
+  if(view !== 'shirt' || e.button !== 0) return;
+  pan = {x:e.clientX, y:e.clientY, px:pv.px, py:pv.py};
+  try{ stage.setPointerCapture(e.pointerId); }catch(err){}
+  stage.style.cursor = 'grabbing';
+});
+stage.addEventListener('pointermove', function(e){
+  if(view !== 'shirt') return;
+  if(!pan){ stage.style.cursor = 'grab'; return; }
+  var q = stage.width/stage.getBoundingClientRect().width;
+  pv.px = pan.px + (e.clientX - pan.x)*q; pv.py = pan.py + (e.clientY - pan.y)*q;
+  redraw();
+});
+function endPan(){ if(pan){ pan = null; if(view === 'shirt') stage.style.cursor = 'grab'; } }
+stage.addEventListener('pointerup', endPan);
+stage.addEventListener('pointercancel', endPan);
 onSeg($('segRep'), function(v){ pv.rep = v === '3' ? 3 : v === '9' ? 9 : 5; relayout(); });
 $('pvFold').addEventListener('click', function(){ pv.fold = !pv.fold; setTg($('pvFold'), pv.fold); redraw(); });
 onSeg($('segFmt'), function(v){ fmt = v; });
