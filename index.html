@@ -135,6 +135,7 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
       <div class="row w4"><label for="lOp">上層透明</label><input type="range" id="lOpR" min="5" max="100" step="1"><input type="number" class="num" id="lOp" min="5" max="100" step="1"></div>
       <div class="row w4"><label for="lHue">上層色相</label><input type="range" id="lHueR" min="-180" max="180" step="1"><input type="number" class="num" id="lHue" min="-180" max="180" step="1"></div>
       <div class="row w4"><label for="lSat">上層飽和</label><input type="range" id="lSatR" min="0" max="200" step="1"><input type="number" class="num" id="lSat" min="0" max="200" step="1"></div>
+      <div class="row w4"><label for="lLit">上層亮度</label><input type="range" id="lLitR" min="-100" max="100" step="1"><input type="number" class="num" id="lLit" min="-100" max="100" step="1"></div>
       <div class="row w4" id="rBgOp"><label for="bOp">底圖透明</label><input type="range" id="bOpR" min="0" max="100" step="1"><input type="number" class="num" id="bOp" min="0" max="100" step="1"></div>
     </section>
 
@@ -221,7 +222,7 @@ var MAX_SIDE = 2400;
 var state = {
   tile:{w:1000,h:1000},
   bg:{type:'solid',color:'#E9E1D6',color2:'#B5544B',color3:'#35507D',cells:4,line:true,lineColor:'#F3E2A9',img:null,style:'basic',diag:false,opacity:1},
-  layer:{opacity:1,hue:0,sat:1},
+  layer:{opacity:1,hue:0,sat:1,light:0},
   items:[]
 };
 var assets = {};
@@ -251,6 +252,7 @@ function norm(){
   l.opacity = l.opacity == null ? 1 : num(l.opacity,1,0.05,1);
   l.hue = l.hue == null ? 0 : num(l.hue,0,-180,180);
   l.sat = l.sat == null ? 1 : num(l.sat,1,0,2);
+  l.light = l.light == null ? 0 : num(l.light,0,-1,1);
 }
 function getSel(){ if(!sel) return null; for(var i=0;i<state.items.length;i++) if(state.items[i].id===sel) return state.items[i]; return null; }
 
@@ -490,14 +492,19 @@ function drawBg(ctx, W, H){
   paintBgLayer(bgCtx, W, H);
   ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = b.opacity; ctx.drawImage(bgCv,0,0); ctx.restore();
 }
-function hueSat(ctx, w, h, hue, sat){
+function hueSat(ctx, w, h, hue, sat, light){
   var im = ctx.getImageData(0,0,w,h), d = im.data, hs = hue/360, n = d.length;
   for(var i=0;i<n;i+=4){
     if(d[i+3] === 0) continue;
     var r = d[i]/255, g = d[i+1]/255, b = d[i+2]/255;
     var mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
-    if(mx === mn) continue;
-    var l = (mx+mn)/2, dl = mx-mn, s = l > 0.5 ? dl/(2-mx-mn) : dl/(mx+mn), hh;
+    var l = (mx+mn)/2;
+    if(mx === mn){
+      if(light !== 0){ var gv = Math.round((light > 0 ? l + (1-l)*light : l*(1+light))*255); d[i] = d[i+1] = d[i+2] = gv; }
+      continue;
+    }
+    var dl = mx-mn, s = l > 0.5 ? dl/(2-mx-mn) : dl/(mx+mn), hh;
+    if(light !== 0) l = light > 0 ? l + (1-l)*light : l*(1+light);
     if(mx === r) hh = (g-b)/dl + (g < b ? 6 : 0); else if(mx === g) hh = (b-r)/dl + 2; else hh = (r-g)/dl + 4;
     hh = hh/6 + hs; hh -= Math.floor(hh);
     s *= sat; if(s > 1) s = 1;
@@ -517,7 +524,7 @@ var layerCv = document.createElement('canvas'), layerCtx = layerCv.getContext('2
 function renderTile(ctx, W, H){
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   drawBg(ctx, W, H);
-  var op = state.layer.opacity, fx = state.layer.hue !== 0 || state.layer.sat !== 1;
+  var op = state.layer.opacity, fx = state.layer.hue !== 0 || state.layer.sat !== 1 || state.layer.light !== 0;
   if(op >= 1 && !fx){ drawItems(ctx, W, H); return; }
   var cw = ctx.canvas.width, ch = ctx.canvas.height;
   if(layerCv.width !== cw) layerCv.width = cw;
@@ -526,7 +533,7 @@ function renderTile(ctx, W, H){
   layerCtx.setTransform(ctx.getTransform());
   layerCtx.imageSmoothingEnabled = true; layerCtx.imageSmoothingQuality = 'high';
   drawItems(layerCtx, W, H);
-  if(fx) hueSat(layerCtx, cw, ch, state.layer.hue, state.layer.sat);
+  if(fx) hueSat(layerCtx, cw, ch, state.layer.hue, state.layer.sat, state.layer.light);
   ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = op; ctx.drawImage(layerCv,0,0); ctx.restore();
 }
 function drawItems(ctx, W, H){
@@ -806,6 +813,7 @@ function syncCanvasPanel(){
   var bo = Math.round(b.opacity*100); setVal($('bOp'), bo); setVal($('bOpR'), bo);
   var lh = Math.round(state.layer.hue); setVal($('lHue'), lh); setVal($('lHueR'), lh);
   var ls = Math.round(state.layer.sat*100); setVal($('lSat'), ls); setVal($('lSatR'), ls);
+  var ll = Math.round(state.layer.light*100); setVal($('lLit'), ll); setVal($('lLitR'), ll);
   var pbs = $('plaidStyles').querySelectorAll('button');
   for(var pi=0;pi<pbs.length;pi++) pbs[pi].classList.toggle('on', pbs[pi].getAttribute('data-v') === b.style);
   renderSwatches();
@@ -1011,6 +1019,7 @@ function bindPair(r, n, min, max, set){
 bindPair($('lOpR'), $('lOp'), 5, 100, function(v){ state.layer.opacity = v/100; });
 bindPair($('lHueR'), $('lHue'), -180, 180, function(v){ state.layer.hue = Math.round(v); });
 bindPair($('lSatR'), $('lSat'), 0, 200, function(v){ state.layer.sat = v/100; });
+bindPair($('lLitR'), $('lLit'), -100, 100, function(v){ state.layer.light = v/100; });
 bindPair($('bOpR'), $('bOp'), 0, 100, function(v){ state.bg.opacity = v/100; });
 $('bgCells').addEventListener('input', function(){ var v = Math.round(num($('bgCells').value, 0, 0, 60)); if(v >= 1){ state.bg.cells = v; redraw(); } });
 $('bgCells').addEventListener('change', function(){ commit(); syncCanvasPanel(); });
@@ -1232,7 +1241,7 @@ function newDoc(){
   state.items = []; sel = null;
   state.tile = {w:1000, h:1000};
   state.bg = {type:'solid', color:'#E9E1D6', color2:'#B5544B', color3:'#35507D', cells:4, line:true, lineColor:'#F3E2A9', img:null, style:'basic', diag:false, opacity:1};
-  state.layer = {opacity:1, hue:0, sat:1};
+  state.layer = {opacity:1, hue:0, sat:1, light:0};
   commit(); syncAll();
 }
 $('btnNew').addEventListener('click', newDoc);
@@ -1282,7 +1291,7 @@ function loadProjectObj(o){
     });
     state.tile = {w:W,h:H}; state.bg = nb; state.items = items; sel = null;
     var ly = o.layer || {};
-    state.layer = {opacity: ly.opacity == null ? 1 : num(ly.opacity,1,0.05,1), hue: ly.hue == null ? 0 : Math.round(num(ly.hue,0,-180,180)), sat: ly.sat == null ? 1 : num(ly.sat,1,0,2)};
+    state.layer = {opacity: ly.opacity == null ? 1 : num(ly.opacity,1,0.05,1), hue: ly.hue == null ? 0 : Math.round(num(ly.hue,0,-180,180)), sat: ly.sat == null ? 1 : num(ly.sat,1,0,2), light: ly.light == null ? 0 : num(ly.light,0,-1,1)};
     hist = []; hi = -1; commit();
     syncAll();
     items.forEach(function(it){ if(it.kind === 'text') loadFont(it); });
