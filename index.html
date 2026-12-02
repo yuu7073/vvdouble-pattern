@@ -70,7 +70,7 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
 .hint{color:var(--mute);margin-top:8px;text-align:center}
 
 .stage{flex:1;min-width:0;padding:0;overflow:hidden;position:relative;background:#E9EBEF}
-.stage canvas{position:absolute;inset:0;display:block;touch-action:none}
+.stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
 .stage.drop{outline:2px dashed var(--ink);outline-offset:-6px}
 
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -384,8 +384,8 @@ var wrap = $('stageWrap'), stage = $('stage'), sctx = stage.getContext('2d');
 var tileCv = document.createElement('canvas'), tctx = tileCv.getContext('2d');
 var V = {tw:1,th:1,ox:0,oy:0,dpr:1};
 function layout(){
-  var r = wrap.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  var sw = Math.max(60, Math.round(r.width*dpr)), sh = Math.max(60, Math.round(r.height*dpr));
+  var dpr = window.devicePixelRatio || 1;
+  var sw = Math.max(60, Math.round(wrap.clientWidth*dpr)), sh = Math.max(60, Math.round(wrap.clientHeight*dpr));
   if(stage.width !== sw) stage.width = sw;
   if(stage.height !== sh) stage.height = sh;
   var W = state.tile.w, H = state.tile.h;
