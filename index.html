@@ -77,6 +77,11 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
 .pv .seg button{border-radius:999px}
 .pvl{color:var(--sub);margin-left:4px}
 
+.row.w4>label{width:54px}
+.pl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.pl button{border:1px solid var(--line);border-radius:8px;background:#fff;padding:3px 3px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11.5px;color:var(--sub)}
+.pl button.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);color:var(--ink);font-weight:500}
+.pl canvas{width:100%;aspect-ratio:1;border-radius:5px;display:block}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .chip{font-size:11.5px;color:var(--sub);background:var(--soft);border-radius:999px;padding:2px 9px;display:inline-block}
@@ -112,7 +117,10 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
       <div class="row"><div class="seg full fill" id="segBg"><button type="button" data-v="solid" class="on">純色</button><button type="button" data-v="plaid">格紋</button><button type="button" data-v="image">底圖</button></div></div>
       <div class="row" id="rBgColor"><label for="bgHex">底色</label><input type="color" id="bgCol"><input type="text" id="bgHex" maxlength="7" spellcheck="false"></div>
       <div id="bgPlaid" hidden>
+        <div class="pl" id="plaidStyles"></div>
+        <div class="row"><div class="seg full fill" id="segDiag"><button type="button" data-v="0" class="on">正格</button><button type="button" data-v="1">斜格</button></div></div>
         <div class="row"><label for="bg2Hex">格色</label><input type="color" id="bg2Col"><input type="text" id="bg2Hex" maxlength="7" spellcheck="false"></div>
+        <div class="row" id="rBg3"><label for="bg3Hex">輔色</label><input type="color" id="bg3Col"><input type="text" id="bg3Hex" maxlength="7" spellcheck="false"></div>
         <div class="row"><label for="bgCells">格數</label><input type="number" id="bgCells" min="1" max="60" step="1"></div>
         <div class="row"><label for="bgLHex">細線</label><input type="color" id="bgLCol"><input type="text" id="bgLHex" maxlength="7" spellcheck="false"><button class="tg" id="bgLine" type="button" aria-label="細線"></button></div>
       </div>
@@ -120,7 +128,14 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
         <div class="row"><button class="btn wide" id="btnBgImg" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"/></svg>選擇底圖</button></div>
         <div class="row"><button class="btn wide" id="btnBgFit" type="button">尺寸配合底圖</button></div>
       </div>
-      <div class="row"><label for="lOp" style="width:auto">上層透明度</label><input type="range" id="lOpR" min="5" max="100" step="1"><input type="number" class="num" id="lOp" min="5" max="100" step="1"></div>
+    </section>
+
+    <section class="card">
+      <h3>調整</h3>
+      <div class="row w4"><label for="lOp">上層透明</label><input type="range" id="lOpR" min="5" max="100" step="1"><input type="number" class="num" id="lOp" min="5" max="100" step="1"></div>
+      <div class="row w4"><label for="lHue">上層色相</label><input type="range" id="lHueR" min="-180" max="180" step="1"><input type="number" class="num" id="lHue" min="-180" max="180" step="1"></div>
+      <div class="row w4"><label for="lSat">上層飽和</label><input type="range" id="lSatR" min="0" max="200" step="1"><input type="number" class="num" id="lSat" min="0" max="200" step="1"></div>
+      <div class="row w4" id="rBgOp"><label for="bOp">底圖透明</label><input type="range" id="bOpR" min="0" max="100" step="1"><input type="number" class="num" id="bOp" min="0" max="100" step="1"></div>
     </section>
 
     <section class="card">
@@ -205,8 +220,8 @@ var MAX_SIDE = 2400;
 
 var state = {
   tile:{w:1000,h:1000},
-  bg:{type:'solid',color:'#E9E1D6',color2:'#B5544B',cells:4,line:true,lineColor:'#F3E2A9',img:null},
-  layer:{opacity:1},
+  bg:{type:'solid',color:'#E9E1D6',color2:'#B5544B',color3:'#35507D',cells:4,line:true,lineColor:'#F3E2A9',img:null,style:'basic',diag:false,opacity:1},
+  layer:{opacity:1,hue:0,sat:1},
   items:[]
 };
 var assets = {};
@@ -219,6 +234,24 @@ function clamp(v,a,b){ return Math.min(b, Math.max(a, v)); }
 function num(v,def,min,max){ v = Number(v); return isFinite(v) ? clamp(v,min,max) : def; }
 function hexOk(v){ return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v); }
 function fontOk(f){ for(var i=0;i<FONTS.length;i++) if(FONTS[i].id===f) return true; return false; }
+var PLAIDS = {
+  basic:{label:'基本'},
+  ging:{label:'棋盤', sett:[['A',16],['B',16]]},
+  soft:{label:'寬條', c3:true, sett:[['A',18],['B',10],['A',4],['B',2],['A',4],['C',6],['A',4],['B',2],['A',4],['B',10]]},
+  win:{label:'窗格', c3:true, sett:[['A',19],['B',3],['A',4],['B',3],['A',19],['L',2],['A',3],['C',6],['A',3],['L',2]]},
+  tartan:{label:'蘇格蘭', c3:true, sett:[['A',28],['C',3],['B',8],['L',2],['B',3],['L',2],['B',8],['C',3],['A',28],['L',2],['A',4],['C',7],['A',4],['L',2]]},
+  band:{label:'寬帶', sett:[['A',14],['L',1],['A',15],['B',6],['A',4],['B',14],['A',4],['B',6]]}
+};
+function norm(){
+  var b = state.bg, l = state.layer || (state.layer = {});
+  if(!PLAIDS[b.style]) b.style = 'basic';
+  b.diag = !!b.diag;
+  if(!hexOk(b.color3)) b.color3 = '#35507D';
+  b.opacity = b.opacity == null ? 1 : num(b.opacity,1,0,1);
+  l.opacity = l.opacity == null ? 1 : num(l.opacity,1,0.05,1);
+  l.hue = l.hue == null ? 0 : num(l.hue,0,-180,180);
+  l.sat = l.sat == null ? 1 : num(l.sat,1,0,2);
+}
 function getSel(){ if(!sel) return null; for(var i=0;i<state.items.length;i++) if(state.items[i].id===sel) return state.items[i]; return null; }
 
 /* ---------- 去背 ---------- */
@@ -364,31 +397,128 @@ function drawItem(ctx, it, cx, cy, sz){
   }
   ctx.restore();
 }
-function drawBg(ctx, W, H){
-  var b = state.bg, i;
-  ctx.fillStyle = b.color; ctx.fillRect(0,0,W,H);
-  if(b.type === 'plaid'){
-    var n = clamp(Math.round(b.cells)||1,1,60), px = W/n, ny = Math.max(1, Math.round(H/px)), py = H/ny;
-    ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = b.color2;
+function rgbOf(hex){ return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)]; }
+var cellCache = {}, cellKeys = [];
+function plaidCell(o, S, hatch){
+  var key = [o.style, o.diag ? 1 : 0, o.line ? 1 : 0, o.color, o.color2, o.color3, o.lineColor, S, hatch ? 1 : 0].join('|');
+  if(cellCache[key]) return cellCache[key];
+  var c = document.createElement('canvas'); c.width = c.height = S;
+  var x = c.getContext('2d'), i;
+  if(o.style === 'basic'){
+    x.fillStyle = o.color; x.fillRect(0,0,S,S);
+    x.globalAlpha = 0.5; x.fillStyle = o.color2; x.fillRect(0,0,S/2,S); x.fillRect(0,0,S,S/2); x.globalAlpha = 1;
+    if(o.line){ var lw = Math.max(1, S*0.035); x.fillStyle = o.lineColor; x.fillRect(S*0.75-lw/2,0,lw,S); x.fillRect(0,S*0.75-lw/2,S,lw); }
+  } else {
+    var seq = PLAIDS[o.style].sett, cols = {A:rgbOf(o.color), B:rgbOf(o.color2), C:rgbOf(o.color3), L:rgbOf(o.lineColor)};
+    var th = [], prev = 'A', T;
+    for(i=seq.length-1;i>=0;i--) if(seq[i][0] !== 'L'){ prev = seq[i][0]; break; }
+    for(i=0;i<seq.length;i++){
+      var k = seq[i][0];
+      if(k === 'L' && !o.line) k = prev; else if(k !== 'L') prev = k;
+      for(var j=0;j<seq[i][1];j++) th.push(cols[k]);
+    }
+    T = th.length;
+    var lut = new Array(S);
+    for(i=0;i<S;i++) lut[i] = th[Math.min(T-1, Math.floor((i+0.5)/S*T))];
+    var im = x.createImageData(S,S), d = im.data, per = 4*S/T, sg = o.diag ? -1 : 1, q = 0;
+    for(var yy=0;yy<S;yy++){
+      var cf = lut[yy];
+      for(var xx=0;xx<S;xx++){
+        var cw = lut[xx], w = 1;
+        if(cw !== cf){
+          w = 0.5;
+          if(hatch){
+            var u = ((xx + sg*yy)/per) % 1; if(u < 0) u += 1;
+            var sd = u < 0.5 ? Math.min(u, 0.5-u) : -Math.min(u-0.5, 1-u);
+            w = clamp(sd*per/1.41421 + 0.5, 0, 1);
+          }
+        }
+        d[q] = cf[0] + (cw[0]-cf[0])*w; d[q+1] = cf[1] + (cw[1]-cf[1])*w; d[q+2] = cf[2] + (cw[2]-cf[2])*w; d[q+3] = 255; q += 4;
+      }
+    }
+    x.putImageData(im,0,0);
+  }
+  cellCache[key] = c; cellKeys.push(key);
+  if(cellKeys.length > 16) delete cellCache[cellKeys.shift()];
+  return c;
+}
+function drawPlaid(ctx, W, H, o){
+  var n = clamp(Math.round(o.cells)||1,1,60), i;
+  ctx.fillStyle = o.color; ctx.fillRect(0,0,W,H);
+  if(o.style === 'basic' && !o.diag){
+    var px = W/n, ny = Math.max(1, Math.round(H/px)), py = H/ny;
+    ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = o.color2;
     for(i=0;i<n;i++) ctx.fillRect(i*px, 0, px/2, H);
     for(i=0;i<ny;i++) ctx.fillRect(0, i*py, W, py/2);
     ctx.restore();
-    if(b.line){
+    if(o.line){
       var lw = Math.max(1, px*0.035);
-      ctx.fillStyle = b.lineColor;
+      ctx.fillStyle = o.lineColor;
       for(i=0;i<n;i++) ctx.fillRect(i*px + px*0.75 - lw/2, 0, lw, H);
       for(i=0;i<ny;i++) ctx.fillRect(0, i*py + py*0.75 - lw/2, W, lw);
     }
-  } else if(b.type === 'image' && b.img && assets[b.img]){
-    ctx.drawImage(assets[b.img].src, 0, 0, W, H);
+    return;
   }
+  var m = ctx.getTransform(), sc = Math.hypot(m.a, m.b) || 1;
+  var q = W/n, p = o.diag ? q/Math.SQRT2 : q, my = Math.max(1, Math.round(H/q)), sy = (H/my)/q;
+  var pOn = p*sc, T = 0;
+  if(PLAIDS[o.style].sett) PLAIDS[o.style].sett.forEach(function(t){ T += t[1]; });
+  var S = clamp(Math.round(pOn*1.25), 32, 2048), hatch = T > 0 && pOn/T >= 1.6;
+  var pat = ctx.createPattern(plaidCell(o, S, hatch), 'repeat');
+  var M = new DOMMatrix().scale(1, sy);
+  if(o.diag) M = M.rotate(45);
+  pat.setTransform(M.scale(p/S));
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = pat; ctx.fillRect(0,0,W,H); ctx.restore();
+}
+var bgCv = document.createElement('canvas'), bgCtx = bgCv.getContext('2d');
+function paintBgLayer(ctx, W, H){
+  var b = state.bg;
+  if(b.type === 'plaid') drawPlaid(ctx, W, H, b);
+  else { ctx.fillStyle = b.color; ctx.fillRect(0,0,W,H); ctx.drawImage(assets[b.img].src, 0, 0, W, H); }
+}
+function drawBg(ctx, W, H){
+  var b = state.bg;
+  ctx.fillStyle = b.color; ctx.fillRect(0,0,W,H);
+  var has = b.type === 'plaid' || (b.type === 'image' && b.img && assets[b.img]);
+  if(!has || b.opacity <= 0) return;
+  if(b.opacity >= 1){ paintBgLayer(ctx, W, H); return; }
+  var cw = ctx.canvas.width, ch = ctx.canvas.height;
+  if(bgCv.width !== cw) bgCv.width = cw;
+  if(bgCv.height !== ch) bgCv.height = ch;
+  bgCtx.setTransform(ctx.getTransform());
+  paintBgLayer(bgCtx, W, H);
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = b.opacity; ctx.drawImage(bgCv,0,0); ctx.restore();
+}
+function hueSat(ctx, w, h, hue, sat){
+  var im = ctx.getImageData(0,0,w,h), d = im.data, hs = hue/360, n = d.length;
+  for(var i=0;i<n;i+=4){
+    if(d[i+3] === 0) continue;
+    var r = d[i]/255, g = d[i+1]/255, b = d[i+2]/255;
+    var mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    if(mx === mn) continue;
+    var l = (mx+mn)/2, dl = mx-mn, s = l > 0.5 ? dl/(2-mx-mn) : dl/(mx+mn), hh;
+    if(mx === r) hh = (g-b)/dl + (g < b ? 6 : 0); else if(mx === g) hh = (b-r)/dl + 2; else hh = (r-g)/dl + 4;
+    hh = hh/6 + hs; hh -= Math.floor(hh);
+    s *= sat; if(s > 1) s = 1;
+    var q2 = l < 0.5 ? l*(1+s) : l + s - l*s, p2 = 2*l - q2;
+    d[i] = Math.round(h2r(p2,q2,hh+1/3)*255); d[i+1] = Math.round(h2r(p2,q2,hh)*255); d[i+2] = Math.round(h2r(p2,q2,hh-1/3)*255);
+  }
+  ctx.putImageData(im,0,0);
+}
+function h2r(p, q, t){
+  if(t < 0) t += 1; if(t > 1) t -= 1;
+  if(t < 1/6) return p + (q-p)*6*t;
+  if(t < 1/2) return q;
+  if(t < 2/3) return p + (q-p)*(2/3-t)*6;
+  return p;
 }
 var layerCv = document.createElement('canvas'), layerCtx = layerCv.getContext('2d');
 function renderTile(ctx, W, H){
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   drawBg(ctx, W, H);
-  var op = state.layer.opacity;
-  if(op >= 1){ drawItems(ctx, W, H); return; }
+  var op = state.layer.opacity, fx = state.layer.hue !== 0 || state.layer.sat !== 1;
+  if(op >= 1 && !fx){ drawItems(ctx, W, H); return; }
   var cw = ctx.canvas.width, ch = ctx.canvas.height;
   if(layerCv.width !== cw) layerCv.width = cw;
   if(layerCv.height !== ch) layerCv.height = ch;
@@ -396,6 +526,7 @@ function renderTile(ctx, W, H){
   layerCtx.setTransform(ctx.getTransform());
   layerCtx.imageSmoothingEnabled = true; layerCtx.imageSmoothingQuality = 'high';
   drawItems(layerCtx, W, H);
+  if(fx) hueSat(layerCtx, cw, ch, state.layer.hue, state.layer.sat);
   ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = op; ctx.drawImage(layerCv,0,0); ctx.restore();
 }
 function drawItems(ctx, W, H){
@@ -472,21 +603,28 @@ function drawFabric(){
   var sw = stage.width, sh = stage.height, d = V.dpr, x;
   if(!pv.fold) tileOnto(sctx, sw, sh, 0);
   else {
-    var A = Math.round(Math.min(sh*0.03, 22*d)), fh = sh + 2*A, step = Math.max(2, Math.round(2*d));
-    if(flatCv.width !== sw) flatCv.width = sw;
+    var sl = 0.55, A = Math.round(Math.min(sh*0.03, 22*d)), fh = sh + 2*A, step = Math.max(2, Math.round(2*d));
+    var span = sw + sl*sh, fw = Math.ceil(sw + sl*fh) + 4;
+    if(flatCv.width !== fw) flatCv.width = fw;
     if(flatCv.height !== fh) flatCv.height = fh;
-    tileOnto(flatCtx, sw, fh, A);
+    var fp = flatCtx.createPattern(tileCv, 'repeat');
+    fp.setTransform(new DOMMatrix().translate(V.ox, V.oy + A));
+    flatCtx.setTransform(1,0,sl,1,0,0);
+    flatCtx.fillStyle = fp; flatCtx.fillRect(-sl*fh - 2, 0, fw + sl*fh + 4, fh);
+    flatCtx.setTransform(1,0,0,1,0,0);
     var w1 = 2*Math.PI*2.3, w2 = 2*Math.PI*5.1;
-    for(x=0;x<sw;x+=step){
+    sctx.setTransform(1,0,-sl,1,0,0);
+    for(x=0;x<span+step;x+=step){
       var u = x/sw, yo = Math.round(A*(0.62*Math.sin(w1*u+0.4) + 0.38*Math.sin(w2*u+1.7)));
-      sctx.drawImage(flatCv, x, 0, step, fh, x, yo - A, step, fh);
+      sctx.drawImage(flatCv, x, 0, step+1, fh, x, yo - A, step+1, fh);
     }
-    var g = sctx.createLinearGradient(0,0,sw,0), N = 160;
+    var g = sctx.createLinearGradient(0,0,span,0), N = 220;
     for(var i=0;i<=N;i++){
-      var t = i/N, v = (0.62*2.3*Math.cos(w1*t+0.4) + 0.38*5.1*Math.cos(w2*t+1.7))/3.364;
-      g.addColorStop(t, v < 0 ? 'rgba(0,0,0,' + (-v*0.24).toFixed(3) + ')' : 'rgba(255,255,255,' + (v*0.16).toFixed(3) + ')');
+      var t = i/N*span/sw, v = (0.62*2.3*Math.cos(w1*t+0.4) + 0.38*5.1*Math.cos(w2*t+1.7))/3.364;
+      g.addColorStop(i/N, v < 0 ? 'rgba(0,0,0,' + (-v*0.24).toFixed(3) + ')' : 'rgba(255,255,255,' + (v*0.16).toFixed(3) + ')');
     }
-    sctx.fillStyle = g; sctx.fillRect(0,0,sw,sh);
+    sctx.fillStyle = g; sctx.fillRect(0,0,span+2,sh);
+    sctx.setTransform(1,0,0,1,0,0);
   }
   if(!weave || weaveD !== d){
     var c = Math.max(1, Math.round(d)), wc = document.createElement('canvas'); wc.width = wc.height = c*2;
@@ -620,6 +758,7 @@ function commit(){
 function restore(s){
   var o = JSON.parse(s);
   state.tile = o.tile; state.bg = o.bg; state.items = o.items; state.layer = o.layer || {opacity:1};
+  norm();
   for(var k in o.am) if(assets[k]){
     var a = assets[k], m = o.am[k];
     a.deleted = m.d;
@@ -660,12 +799,34 @@ function syncCanvasPanel(){
   setVal($('tW'), state.tile.w); setVal($('tH'), state.tile.h);
   setSeg($('segBg'), b.type);
   $('bgPlaid').hidden = b.type !== 'plaid'; $('bgImage').hidden = b.type !== 'image';
+  $('rBg3').hidden = !PLAIDS[b.style].c3;
+  $('rBgOp').hidden = !(b.type === 'plaid' || (b.type === 'image' && b.img && assets[b.img]));
+  setSeg($('segDiag'), b.diag ? '1' : '0');
+  setVal($('bg3Col'), b.color3); setVal($('bg3Hex'), b.color3.toUpperCase());
+  var bo = Math.round(b.opacity*100); setVal($('bOp'), bo); setVal($('bOpR'), bo);
+  var lh = Math.round(state.layer.hue); setVal($('lHue'), lh); setVal($('lHueR'), lh);
+  var ls = Math.round(state.layer.sat*100); setVal($('lSat'), ls); setVal($('lSatR'), ls);
+  var pbs = $('plaidStyles').querySelectorAll('button');
+  for(var pi=0;pi<pbs.length;pi++) pbs[pi].classList.toggle('on', pbs[pi].getAttribute('data-v') === b.style);
+  renderSwatches();
   $('btnBgFit').hidden = !(b.img && assets[b.img]);
   setVal($('bgCol'), b.color); setVal($('bgHex'), b.color.toUpperCase());
   setVal($('bg2Col'), b.color2); setVal($('bg2Hex'), b.color2.toUpperCase());
   setVal($('bgLCol'), b.lineColor); setVal($('bgLHex'), b.lineColor.toUpperCase());
   setVal($('bgCells'), b.cells); setTg($('bgLine'), b.line);
   var lo = Math.round(state.layer.opacity*100); setVal($('lOp'), lo); setVal($('lOpR'), lo);
+}
+var swTm = null;
+function renderSwatches(){
+  clearTimeout(swTm);
+  swTm = setTimeout(function(){
+    var b = state.bg, bs = $('plaidStyles').querySelectorAll('button');
+    for(var i=0;i<bs.length;i++){
+      var id = bs[i].getAttribute('data-v'), c = bs[i].querySelector('canvas');
+      drawPlaid(c.getContext('2d'), c.width, c.height, {style:id, diag:b.diag, cells:(id === 'basic' || id === 'ging') ? 2 : 1,
+        color:b.color, color2:b.color2, color3:b.color3, lineColor:b.lineColor, line:b.line});
+    }
+  }, 30);
 }
 function renderLib(){
   var lib = $('lib'), has = false;
@@ -786,11 +947,11 @@ function onSeg(el, fn){
   });
 }
 function bindColor(colEl, hexEl, set){
-  colEl.addEventListener('input', function(){ set(colEl.value); setVal(hexEl, colEl.value.toUpperCase()); redraw(); });
+  colEl.addEventListener('input', function(){ set(colEl.value); setVal(hexEl, colEl.value.toUpperCase()); redraw(); renderSwatches(); });
   colEl.addEventListener('change', commit);
   hexEl.addEventListener('input', function(){
     var v = hexEl.value.trim(); if(v && v[0] !== '#') v = '#' + v;
-    if(hexOk(v)){ set(v.toLowerCase()); colEl.value = v.toLowerCase(); redraw(); }
+    if(hexOk(v)){ set(v.toLowerCase()); colEl.value = v.toLowerCase(); redraw(); renderSwatches(); }
   });
   hexEl.addEventListener('change', function(){ commit(); syncCanvasPanel(); syncPanel(); });
 }
@@ -829,13 +990,31 @@ $('tH').addEventListener('change', applyTileSize);
 bindColor($('bgCol'), $('bgHex'), function(v){ state.bg.color = v; });
 bindColor($('bg2Col'), $('bg2Hex'), function(v){ state.bg.color2 = v; });
 bindColor($('bgLCol'), $('bgLHex'), function(v){ state.bg.lineColor = v; });
+bindColor($('bg3Col'), $('bg3Hex'), function(v){ state.bg.color3 = v; });
+Object.keys(PLAIDS).forEach(function(id){
+  var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-v', id);
+  var c = document.createElement('canvas'); c.width = c.height = 96; b.appendChild(c);
+  var sp = document.createElement('span'); sp.textContent = PLAIDS[id].label; b.appendChild(sp);
+  b.addEventListener('click', function(){ state.bg.style = id; commit(); syncCanvasPanel(); redraw(); });
+  $('plaidStyles').appendChild(b);
+});
+onSeg($('segDiag'), function(v){ state.bg.diag = v === '1'; commit(); syncCanvasPanel(); redraw(); });
+function bindPair(r, n, min, max, set){
+  r.addEventListener('input', function(){ set(num(r.value,min,min,max)); setVal(n, r.value); redraw(); });
+  n.addEventListener('input', function(){
+    var t = n.value.trim(); if(t === '' || t === '-') return;
+    var v = Number(t); if(isFinite(v) && v >= min && v <= max){ set(v); setVal(r, Math.round(v)); redraw(); }
+  });
+  r.addEventListener('change', commit);
+  n.addEventListener('change', function(){ commit(); syncCanvasPanel(); });
+}
+bindPair($('lOpR'), $('lOp'), 5, 100, function(v){ state.layer.opacity = v/100; });
+bindPair($('lHueR'), $('lHue'), -180, 180, function(v){ state.layer.hue = Math.round(v); });
+bindPair($('lSatR'), $('lSat'), 0, 200, function(v){ state.layer.sat = v/100; });
+bindPair($('bOpR'), $('bOp'), 0, 100, function(v){ state.bg.opacity = v/100; });
 $('bgCells').addEventListener('input', function(){ var v = Math.round(num($('bgCells').value, 0, 0, 60)); if(v >= 1){ state.bg.cells = v; redraw(); } });
 $('bgCells').addEventListener('change', function(){ commit(); syncCanvasPanel(); });
 $('bgLine').addEventListener('click', function(){ state.bg.line = !state.bg.line; commit(); syncCanvasPanel(); redraw(); });
-$('lOpR').addEventListener('input', function(){ state.layer.opacity = num($('lOpR').value,100,5,100)/100; setVal($('lOp'), $('lOpR').value); redraw(); });
-$('lOp').addEventListener('input', function(){ var v = num($('lOp').value,0,0,100); if(v >= 5){ state.layer.opacity = v/100; setVal($('lOpR'), Math.round(v)); redraw(); } });
-$('lOpR').addEventListener('change', commit);
-$('lOp').addEventListener('change', function(){ commit(); syncCanvasPanel(); });
 $('btnBgImg').addEventListener('click', function(){ $('fileBg').click(); });
 $('fileBg').addEventListener('change', function(){
   var f = $('fileBg').files[0]; $('fileBg').value = '';
@@ -1052,8 +1231,8 @@ function newDoc(){
   Object.keys(assets).forEach(function(k){ assets[k].deleted = true; });
   state.items = []; sel = null;
   state.tile = {w:1000, h:1000};
-  state.bg = {type:'solid', color:'#E9E1D6', color2:'#B5544B', cells:4, line:true, lineColor:'#F3E2A9', img:null};
-  state.layer = {opacity:1};
+  state.bg = {type:'solid', color:'#E9E1D6', color2:'#B5544B', color3:'#35507D', cells:4, line:true, lineColor:'#F3E2A9', img:null, style:'basic', diag:false, opacity:1};
+  state.layer = {opacity:1, hue:0, sat:1};
   commit(); syncAll();
 }
 $('btnNew').addEventListener('click', newDoc);
@@ -1082,7 +1261,9 @@ function loadProjectObj(o){
       type: types[b.type] ? b.type : 'solid',
       color: hexOk(b.color) ? b.color : '#E9E1D6', color2: hexOk(b.color2) ? b.color2 : '#B5544B',
       cells: Math.round(num(b.cells,4,1,60)), line: !!b.line, lineColor: hexOk(b.lineColor) ? b.lineColor : '#F3E2A9',
-      img: map[String(b.img)] || null
+      img: map[String(b.img)] || null,
+      style: PLAIDS[b.style] ? b.style : 'basic', diag: !!b.diag, color3: hexOk(b.color3) ? b.color3 : '#35507D',
+      opacity: b.opacity == null ? 1 : num(b.opacity,1,0,1)
     };
     if(nb.type === 'image' && !nb.img) nb.type = 'solid';
     var items = [];
@@ -1100,7 +1281,8 @@ function loadProjectObj(o){
       items.push(base);
     });
     state.tile = {w:W,h:H}; state.bg = nb; state.items = items; sel = null;
-    state.layer = {opacity: num(o.layer && o.layer.opacity, 1, 0.05, 1)};
+    var ly = o.layer || {};
+    state.layer = {opacity: ly.opacity == null ? 1 : num(ly.opacity,1,0.05,1), hue: ly.hue == null ? 0 : Math.round(num(ly.hue,0,-180,180)), sat: ly.sat == null ? 1 : num(ly.sat,1,0,2)};
     hist = []; hi = -1; commit();
     syncAll();
     items.forEach(function(it){ if(it.kind === 'text') loadFont(it); });
@@ -1124,7 +1306,7 @@ commit(); unsaved = false;
 syncAll();
 idbOpen().then(restoreAutosave).then(function(){ saveReady = true; unsaved = false; }, function(){ saveReady = true; });
 
-window.__vvPattern = {saved:function(){ return saveReady && !unsaved && !saving; }, state:function(){ return state; }, assets:function(){ return assets; }, view:function(){ return V; }, loadProject:loadProject, makeTile:makeTile, cutout:cutout, hitTest:hitTest};
+window.__vvPattern = {saved:function(){ return saveReady && !unsaved && !saving; }, state:function(){ return state; }, assets:function(){ return assets; }, view:function(){ return V; }, loadProject:loadProject, makeTile:makeTile, cutout:cutout, hitTest:hitTest, drawPlaid:drawPlaid};
 })();
 </script>
 </body>
