@@ -72,6 +72,10 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
 .stage{flex:1;min-width:0;padding:0;overflow:hidden;position:relative;background:#E9EBEF}
 .stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
 .stage.drop{outline:2px dashed var(--ink);outline-offset:-6px}
+.pv{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 14px 5px 5px;box-shadow:0 4px 14px rgba(31,36,48,.14)}
+.pv .seg{border-radius:999px}
+.pv .seg button{border-radius:999px}
+.pvl{color:var(--sub);margin-left:4px}
 
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -86,13 +90,14 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
     <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
     四方連續圖
   </div>
+  <button class="btn" id="btnNew" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></svg>新檔</button>
   <button class="btn" id="btnOpen" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>開啟</button>
   <button class="btn" id="btnSave" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg>儲存</button>
   <span class="sep"></span>
   <button class="btn sq" id="btnUndo" type="button" title="復原 Ctrl+Z"><svg class="ic" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12"/></svg></button>
   <button class="btn sq" id="btnRedo" type="button" title="重做 Ctrl+Y"><svg class="ic" viewBox="0 0 24 24"><path d="m15 7 5 5-5 5"/><path d="M20 12H10a6 6 0 0 0 0 12"/></svg></button>
   <span class="sp"></span>
-  <div class="seg" id="segView"><button type="button" data-v="edit" class="on">編輯</button><button type="button" data-v="tile">鋪滿預覽</button></div>
+  <div class="seg" id="segView"><button type="button" data-v="edit" class="on">編輯</button><button type="button" data-v="fabric">布料預覽</button></div>
   <span class="sp"></span>
   <div class="seg" id="segFmt"><button type="button" data-v="png" class="on">PNG</button><button type="button" data-v="jpg">JPG</button></div>
   <button class="btn" id="btnGrid" type="button">下載 3×3</button>
@@ -130,7 +135,13 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
     </section>
   </aside>
 
-  <section class="card stage" id="stageWrap"><canvas id="stage"></canvas></section>
+  <section class="card stage" id="stageWrap">
+    <canvas id="stage"></canvas>
+    <div class="pv" id="pvBar" hidden>
+      <div class="seg" id="segRep"><button type="button" data-v="3">近</button><button type="button" data-v="5" class="on">中</button><button type="button" data-v="9">遠</button></div>
+      <span class="pvl">皺褶</span><button class="tg on" id="pvFold" type="button" aria-label="皺褶" aria-pressed="true"></button>
+    </div>
+  </section>
 
   <aside class="side">
     <section class="card" id="pEmpty"><div class="hint" style="margin:0">點選畫面上的圖或文字</div></section>
@@ -200,6 +211,7 @@ var state = {
 };
 var assets = {};
 var sel = null, view = 'edit', fmt = 'png', seq = 1, unsaved = false;
+var pv = {rep:5, fold:true};
 
 function uid(p){ return p + (seq++) + '_' + Math.random().toString(36).slice(2,6); }
 function mod(a,n){ return ((a % n) + n) % n; }
@@ -406,7 +418,7 @@ function layout(){
   if(stage.width !== sw) stage.width = sw;
   if(stage.height !== sh) stage.height = sh;
   var W = state.tile.w, H = state.tile.h;
-  var k = view === 'edit' ? Math.min(sw*0.56/W, sh*0.6/H) : Math.min(sw/(3*W), sh/(3*H));
+  var k = view === 'edit' ? Math.min(sw*0.56/W, sh*0.6/H) : sw/(pv.rep*W);
   V.tw = Math.max(8, Math.floor(W*k)); V.th = Math.max(8, Math.round(H*V.tw/W));
   V.ox = Math.round((sw-V.tw)/2); V.oy = Math.round((sh-V.th)/2); V.dpr = dpr;
 }
@@ -425,9 +437,9 @@ function draw(){
   renderTile(tctx, W, H);
   sctx.setTransform(1,0,0,1,0,0);
   sctx.clearRect(0,0,stage.width,stage.height);
+  if(view !== 'edit'){ drawFabric(); return; }
   var x0 = V.ox - Math.ceil(V.ox/tw)*tw, y0 = V.oy - Math.ceil(V.oy/th)*th;
   for(var x=x0;x<stage.width;x+=tw) for(var y=y0;y<stage.height;y+=th) sctx.drawImage(tileCv, x, y);
-  if(view !== 'edit') return;
   sctx.fillStyle = 'rgba(233,235,239,.6)';
   sctx.fillRect(0,0,stage.width,V.oy);
   sctx.fillRect(0,V.oy+th,stage.width,stage.height-V.oy-th);
@@ -448,6 +460,42 @@ function draw(){
     for(i=0;i<4;i++){ sctx.beginPath(); sctx.rect(h.c[i].x-4.5*d, h.c[i].y-4.5*d, 9*d, 9*d); sctx.fill(); sctx.stroke(); }
     sctx.beginPath(); sctx.arc(h.rot.x,h.rot.y,5.5*d,0,Math.PI*2); sctx.fill(); sctx.stroke();
   }
+}
+/* 布料預覽：無框線鋪滿，加織紋與皺褶 */
+var flatCv = document.createElement('canvas'), flatCtx = flatCv.getContext('2d'), weave = null, weaveD = 0;
+function tileOnto(ctx, w, h, oy){
+  var tw = V.tw, th = V.th;
+  var x0 = V.ox - Math.ceil(V.ox/tw)*tw, y0 = (V.oy + oy) - Math.ceil((V.oy + oy)/th)*th;
+  for(var x=x0;x<w;x+=tw) for(var y=y0;y<h;y+=th) ctx.drawImage(tileCv, x, y);
+}
+function drawFabric(){
+  var sw = stage.width, sh = stage.height, d = V.dpr, x;
+  if(!pv.fold) tileOnto(sctx, sw, sh, 0);
+  else {
+    var A = Math.round(Math.min(sh*0.03, 22*d)), fh = sh + 2*A, step = Math.max(2, Math.round(2*d));
+    if(flatCv.width !== sw) flatCv.width = sw;
+    if(flatCv.height !== fh) flatCv.height = fh;
+    tileOnto(flatCtx, sw, fh, A);
+    var w1 = 2*Math.PI*2.3, w2 = 2*Math.PI*5.1;
+    for(x=0;x<sw;x+=step){
+      var u = x/sw, yo = Math.round(A*(0.62*Math.sin(w1*u+0.4) + 0.38*Math.sin(w2*u+1.7)));
+      sctx.drawImage(flatCv, x, 0, step, fh, x, yo - A, step, fh);
+    }
+    var g = sctx.createLinearGradient(0,0,sw,0), N = 160;
+    for(var i=0;i<=N;i++){
+      var t = i/N, v = (0.62*2.3*Math.cos(w1*t+0.4) + 0.38*5.1*Math.cos(w2*t+1.7))/3.364;
+      g.addColorStop(t, v < 0 ? 'rgba(0,0,0,' + (-v*0.24).toFixed(3) + ')' : 'rgba(255,255,255,' + (v*0.16).toFixed(3) + ')');
+    }
+    sctx.fillStyle = g; sctx.fillRect(0,0,sw,sh);
+  }
+  if(!weave || weaveD !== d){
+    var c = Math.max(1, Math.round(d)), wc = document.createElement('canvas'); wc.width = wc.height = c*2;
+    var wx = wc.getContext('2d');
+    wx.fillStyle = 'rgba(255,255,255,.07)'; wx.fillRect(0,0,c,c); wx.fillRect(c,c,c,c);
+    wx.fillStyle = 'rgba(0,0,0,.06)'; wx.fillRect(c,0,c,c); wx.fillRect(0,c,c,c);
+    weave = sctx.createPattern(wc, 'repeat'); weaveD = d;
+  }
+  sctx.fillStyle = weave; sctx.fillRect(0,0,sw,sh);
 }
 var pending = false;
 function redraw(){ if(pending) return; pending = true; requestAnimationFrame(function(){ pending = false; draw(); }); }
@@ -567,7 +615,7 @@ function commit(){
   hist.splice(hi+1); hist.push(s);
   if(hist.length > 80) hist.shift();
   hi = hist.length-1; unsaved = true;
-  syncUndo();
+  syncUndo(); scheduleSave();
 }
 function restore(s){
   var o = JSON.parse(s);
@@ -580,8 +628,8 @@ function restore(s){
   if(!getSel()) sel = null;
   syncAll();
 }
-function undo(){ if(hi > 0){ hi--; restore(hist[hi]); unsaved = true; } }
-function redo(){ if(hi < hist.length-1){ hi++; restore(hist[hi]); unsaved = true; } }
+function undo(){ if(hi > 0){ hi--; restore(hist[hi]); unsaved = true; scheduleSave(); } }
+function redo(){ if(hi < hist.length-1){ hi++; restore(hist[hi]); unsaved = true; scheduleSave(); } }
 function syncUndo(){ $('btnUndo').disabled = hi <= 0; $('btnRedo').disabled = hi >= hist.length-1; }
 
 /* ---------- 面板同步（不重建輸入框） ---------- */
@@ -751,7 +799,9 @@ function onItem(el, ev, fn){
   if(ev === 'input') el.addEventListener('change', commit);
 }
 
-onSeg($('segView'), function(v){ view = v; if(v !== 'edit') stage.style.cursor = 'default'; relayout(); });
+onSeg($('segView'), function(v){ view = v; $('pvBar').hidden = v === 'edit'; if(v !== 'edit') stage.style.cursor = 'default'; relayout(); });
+onSeg($('segRep'), function(v){ pv.rep = v === '3' ? 3 : v === '9' ? 9 : 5; relayout(); });
+$('pvFold').addEventListener('click', function(){ pv.fold = !pv.fold; setTg($('pvFold'), pv.fold); redraw(); });
 onSeg($('segFmt'), function(v){ fmt = v; });
 onSeg($('segBg'), function(v){
   state.bg.type = v;
@@ -933,11 +983,88 @@ function saveProject(){
   });
   var out = {app:'vvdouble-pattern', v:1, tile:state.tile, bg:state.bg, layer:state.layer, items:state.items, assets:list};
   download(new Blob([JSON.stringify(out)], {type:'application/json'}), 'pattern_' + state.tile.w + 'x' + state.tile.h + '.json');
-  unsaved = false;
 }
+
+/* ---------- 自動保存（只存在這台電腦的瀏覽器裡） ---------- */
+var idb = null, saveReady = false, saveTm = null, savedIds = {}, saving = false, saveAgain = false, rev = 0;
+function idbOpen(){
+  return new Promise(function(res){
+    try{
+      var rq = indexedDB.open('vvdouble-pattern', 1);
+      rq.onupgradeneeded = function(){ rq.result.createObjectStore('kv'); };
+      rq.onsuccess = function(){ idb = rq.result; res(true); };
+      rq.onerror = function(){ res(false); };
+      rq.onblocked = function(){ res(false); };
+    }catch(e){ res(false); }
+  });
+}
+function scheduleSave(){
+  rev++;
+  if(!saveReady || !idb) return;
+  clearTimeout(saveTm); saveTm = setTimeout(autosave, 500);
+}
+function autosave(){
+  clearTimeout(saveTm);
+  if(!saveReady || !idb) return;
+  if(saving){ saveAgain = true; return; }
+  saving = true;
+  var myRev = rev, used = {}, metas = [], keep = {};
+  state.items.forEach(function(it){ if(it.kind === 'img') used[it.asset] = 1; });
+  if(state.bg.img) used[state.bg.img] = 1;
+  Object.keys(assets).forEach(function(k){
+    var a = assets[k];
+    if(a.deleted || (a.hidden && !used[k])) return;
+    metas.push({id:a.id, name:a.name, removeBg:a.removeBg, tol:a.tol, hidden:a.hidden});
+    keep['asset:' + a.id] = 1;
+  });
+  var doc = {app:'vvdouble-pattern', v:1, tile:state.tile, bg:state.bg, layer:state.layer, items:state.items, assets:metas};
+  var done = function(okv){ saving = false; if(okv && myRev === rev) unsaved = false; if(saveAgain){ saveAgain = false; autosave(); } };
+  try{
+    var tx = idb.transaction('kv', 'readwrite'), st = tx.objectStore('kv');
+    st.put(JSON.parse(JSON.stringify(doc)), 'doc');
+    metas.forEach(function(m){ if(!savedIds[m.id]) st.put(assets[m.id].data, 'asset:' + m.id); });
+    var kr = st.getAllKeys();
+    kr.onsuccess = function(){
+      kr.result.forEach(function(key){
+        if(typeof key === 'string' && key.indexOf('asset:') === 0 && !keep[key]){ st.delete(key); delete savedIds[key.slice(6)]; }
+      });
+    };
+    tx.oncomplete = function(){ metas.forEach(function(m){ savedIds[m.id] = 1; }); done(true); };
+    tx.onerror = tx.onabort = function(){ done(false); };
+  }catch(e){ done(false); }
+}
+function idbGet(st, key){ return new Promise(function(res){ var r = st.get(key); r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ res(undefined); }; }); }
+function restoreAutosave(){
+  if(!idb) return Promise.resolve(false);
+  var st;
+  try{ st = idb.transaction('kv', 'readonly').objectStore('kv'); }catch(e){ return Promise.resolve(false); }
+  return idbGet(st, 'doc').then(function(doc){
+    if(!doc || doc.app !== 'vvdouble-pattern' || !Array.isArray(doc.assets) || !Array.isArray(doc.items)) return false;
+    if(!doc.items.length && !(doc.bg && doc.bg.type !== 'solid')) return false;
+    var st2 = idb.transaction('kv', 'readonly').objectStore('kv');
+    return Promise.all(doc.assets.map(function(m){ return idbGet(st2, 'asset:' + (m && m.id)); })).then(function(datas){
+      doc.assets = doc.assets.map(function(m, i){ return {id:m.id, name:m.name, removeBg:m.removeBg, tol:m.tol, hidden:m.hidden, data:datas[i]}; });
+      return loadProjectObj(doc).then(function(){ return true; }, function(){ return false; });
+    });
+  }, function(){ return false; });
+}
+function newDoc(){
+  Object.keys(assets).forEach(function(k){ assets[k].deleted = true; });
+  state.items = []; sel = null;
+  state.tile = {w:1000, h:1000};
+  state.bg = {type:'solid', color:'#E9E1D6', color2:'#B5544B', cells:4, line:true, lineColor:'#F3E2A9', img:null};
+  state.layer = {opacity:1};
+  commit(); syncAll();
+}
+$('btnNew').addEventListener('click', newDoc);
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden' && unsaved) autosave(); });
+window.addEventListener('pagehide', function(){ if(unsaved) autosave(); });
 function loadProject(text){
   var o;
   try{ o = JSON.parse(text); }catch(e){ return Promise.reject(new Error('json')); }
+  return loadProjectObj(o);
+}
+function loadProjectObj(o){
   if(!o || o.app !== 'vvdouble-pattern' || !Array.isArray(o.items) || !Array.isArray(o.assets)) return Promise.reject(new Error('format'));
   var map = {}, fresh = {}, chain = Promise.resolve(), old = assets;
   assets = fresh;
@@ -974,7 +1101,7 @@ function loadProject(text){
     });
     state.tile = {w:W,h:H}; state.bg = nb; state.items = items; sel = null;
     state.layer = {opacity: num(o.layer && o.layer.opacity, 1, 0.05, 1)};
-    hist = []; hi = -1; commit(); unsaved = false;
+    hist = []; hi = -1; commit();
     syncAll();
     items.forEach(function(it){ if(it.kind === 'text') loadFont(it); });
   }, function(err){ assets = old; throw err; });
@@ -995,8 +1122,9 @@ if(window.ResizeObserver) new ResizeObserver(relayout).observe(wrap); else windo
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
 commit(); unsaved = false;
 syncAll();
+idbOpen().then(restoreAutosave).then(function(){ saveReady = true; unsaved = false; }, function(){ saveReady = true; });
 
-window.__vvPattern = {state:function(){ return state; }, assets:function(){ return assets; }, view:function(){ return V; }, loadProject:loadProject, makeTile:makeTile, cutout:cutout, hitTest:hitTest};
+window.__vvPattern = {saved:function(){ return saveReady && !unsaved && !saving; }, state:function(){ return state; }, assets:function(){ return assets; }, view:function(){ return V; }, loadProject:loadProject, makeTile:makeTile, cutout:cutout, hitTest:hitTest};
 })();
 </script>
 </body>
