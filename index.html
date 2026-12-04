@@ -475,7 +475,7 @@ function drawPlaid(ctx, W, H, o){
   var q = W/n, p = o.diag ? q/Math.SQRT2 : q, my = Math.max(1, Math.round(H/q)), sy = (H/my)/q;
   var pOn = p*sc, T = 0;
   if(PLAIDS[o.style].sett) PLAIDS[o.style].sett.forEach(function(t){ T += t[1]; });
-  var S = clamp(Math.round(pOn*1.25), 32, 2048), hatch = T > 0 && pOn/T >= 1.6;
+  var S = clamp(Math.round(pOn*1.25), 32, 6144), hatch = T > 0 && pOn/T >= 1.6;
   var pat = ctx.createPattern(plaidCell(o, S, hatch), 'repeat');
   var M = new DOMMatrix().scale(1, sy);
   if(o.diag) M = M.rotate(45);
